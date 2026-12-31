@@ -36,16 +36,21 @@ class Authorizer {
    * @return {expressMiddleWare} The middelware function.
    */
   static isPermitted(...permissions) {
-    return (req, res, next) => {
-      Authorizer.withPrincipal(req, res).then(principal => {
-        if (Authorizer.checkPermissions(principal, Authorizer.flattenPermissions(permissions))) {
-          next();
-        } else {
+    return async (req, res, next) => {
+      try {
+        const principal = await Authorizer.withPrincipal(req, res);
+        if (!Authorizer.checkPermissions(principal, Authorizer.flattenPermissions(permissions))) {
           Authorizer.onDenied(res);
+
+          return;
         }
-      }).catch(err => {
-        throw new Error(err);
-      });
+      } catch (err) {
+        next(err);
+
+        return;
+      }
+      // Outside of the try block, so that an error thrown by next() never triggers a second call.
+      next();
     };
   }
 
@@ -122,25 +127,29 @@ class Authorizer {
   }
 
   /**
+   * Compile a single permission as a regex source.
+   * Only the *, ? and + wildcards are interpreted, any other special character is matched literally.
+   * @param {string} permission The permission to compile.
+   * @return {string} The regex source.
+   */
+  static compilePermission(permission) {
+    return permission.replace(/[.\\^$|(){}[\]]/g, '\\$&')
+      .replace(/\*/g, '[a-zA-Z0-9-_:*]*')
+      .replace(/\?/g, '[a-zA-Z0-9-_:?]?')
+      .replace(/\+/g, '[a-zA-Z0-9-_:+]+');
+  }
+
+  /**
    * Compile permissions string as regex.
    * @param {array} permissions Principal permissions.
-   * @return {array} An array of compile permissions.
+   * @return {string} The regex source matching any of the permissions.
    */
   static compilePermissions(permissions) {
-    permissions = Authorizer.flattenPermissions(permissions);
-    if (permissions.length === 1) {
-      permissions[0] = permissions[0].replace(new RegExp('[\*]', 'g'), '[a-zA-Z0-9\-_:\*]*')
-        .replace(new RegExp('[\?]', 'g'), '[a-zA-Z0-9\-_:\?]?').replace(new RegExp('[\+]', 'g'), '[a-zA-Z0-9\-_:\+]+');
-    } else {
-      permissions = permissions.reduce((previousPermission, currentPermission) => {
-        currentPermission = currentPermission.replace(new RegExp('[\*]', 'g'), '[a-zA-Z0-9\-_:\*]*')
-          .replace(new RegExp('[\?]', 'g'), '[a-zA-Z0-9\-_:\?]?').replace(new RegExp('[\+]', 'g'), '[a-zA-Z0-9\-_:\+]+');
+    const compiled = Authorizer.flattenPermissions(permissions)
+      .map(Authorizer.compilePermission)
+      .join(')|(');
 
-        return `${previousPermission})|(${currentPermission}`;
-      });
-    }
-
-    return `^((${permissions}))$`;
+    return `^((${compiled}))$`;
   }
 
   /**

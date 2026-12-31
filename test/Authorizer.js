@@ -131,5 +131,74 @@ describe('Principal check', () => {
       expect(Authorizer.checkPermissions(principal, permission)).to.be.equal(false);
       expect(Authorizer.checkPermissions(principal, [permissionsParent])).to.be.equal(false);
     });
+
+    it('should match regex special characters literally', () => {
+      ['a.b:view', 'a(b|c):view', 'a[bc]:view', 'a\\d:view', '^a$:view', 'a{2}:view'].forEach(special => {
+        expect(Authorizer.checkPermissions({permissions: [special]}, special)).to.be.equal(true);
+        expect(Authorizer.checkPermissions({permissions: ['other', special]}, special)).to.be.equal(true);
+      });
+      expect(Authorizer.checkPermissions({permissions: ['a.b:view']}, 'aXb:view')).to.be.equal(false);
+      expect(Authorizer.checkPermissions({permissions: ['other', 'a.b:view']}, 'aXb:view')).to.be.equal(false);
+      expect(Authorizer.checkPermissions({permissions: ['a.b:*']}, 'a.b:view')).to.be.equal(true);
+    });
+  });
+});
+
+describe('isPermitted middleware', () => {
+  const defaultWithPrincipal = Authorizer.withPrincipal;
+
+  afterEach(() => {
+    Authorizer.withPrincipal = defaultWithPrincipal;
+  });
+
+  /**
+   * Run the middleware and record the calls made to next and to the response.
+   * @param {object} req The request
+   * @param {string} required The required permission
+   * @return {object} The arguments of each next call, and the response status
+   */
+  async function run(req, required) {
+    const result = {nextCalls: [], status: null};
+    const res = {
+      status(code) {
+        result.status = code;
+
+        return {send() {}};
+      }
+    };
+    await Authorizer.isPermitted(required)(req, res, (...args) => result.nextCalls.push(args));
+
+    return result;
+  }
+
+  it('should call next when the default principal has the permission', async () => {
+    expect(await run({user: principal}, permissionOne)).to.deep.equal({nextCalls: [[]], status: null});
+  });
+
+  it('should respond 403 without calling next when the permission is missing', async () => {
+    expect(await run({user: principal}, permission)).to.deep.equal({nextCalls: [], status: 403});
+  });
+
+  it('should support an asynchronous withPrincipal', async () => {
+    Authorizer.withPrincipal = async () => principal;
+    expect(await run({}, permissionOne)).to.deep.equal({nextCalls: [[]], status: null});
+  });
+
+  it('should pass a synchronous withPrincipal error to next once', async () => {
+    const {nextCalls, status} = await run({}, permissionOne);
+    expect(nextCalls).to.have.length(1);
+    expect(nextCalls[0][0]).to.be.an('error');
+    expect(status).to.be.equal(null);
+  });
+
+  it('should pass the original asynchronous withPrincipal error to next once', async () => {
+    const error = new Error('db down');
+    Authorizer.withPrincipal = async () => {
+      throw error;
+    };
+    const {nextCalls, status} = await run({}, permissionOne);
+    expect(nextCalls).to.have.length(1);
+    expect(nextCalls[0][0]).to.be.equal(error);
+    expect(status).to.be.equal(null);
   });
 });
