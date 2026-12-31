@@ -1,5 +1,3 @@
-'use strict';
-
 /**
  * MIT License
 
@@ -32,10 +30,10 @@ class Authorizer {
 
   /**
    * Check that the Princical has the correct permission.
-   * @param {*} permissions The permissions to check against Principal permissions
-   * @return {expressMiddleWare} The middelware function.
+   * @param permissions The permissions to check against Principal permissions
+   * @return The middelware function.
    */
-  static isPermitted(...permissions) {
+  static isPermitted(...permissions: Authorizer.PermissionList): Authorizer.Middleware {
     return async (req, res, next) => {
       try {
         const principal = await Authorizer.withPrincipal(req, res);
@@ -56,12 +54,12 @@ class Authorizer {
 
   /**
    * Check that the Princical has the correct permission. This is the equivalent of isPermitted middleware but in a method that can be use anyware.
-   * @param {*} req The request
-   * @param {*} res the response
-   * @param {*} permissions The permissions to check against Principal permissions
-   * @return {boolean} True if the principal has the permission. false otherwise.
+   * @param req The request
+   * @param res the response
+   * @param permissions The permissions to check against Principal permissions
+   * @return True if the principal has the permission. false otherwise.
    */
-  static async checkIsPermitted(req, res, ...permissions) {
+  static async checkIsPermitted(req: Authorizer.Request, res: Authorizer.Response, ...permissions: Authorizer.PermissionList): Promise<boolean> {
     try {
       const principal = await Authorizer.withPrincipal(req, res);
       if (Authorizer.checkPermissions(principal, Authorizer.flattenPermissions(permissions))) {
@@ -69,25 +67,25 @@ class Authorizer {
       }
       return false;
     } catch (err) {
-      throw new Error(err);
+      throw new Error(err as string);
     }
   }
 
   /**
    * Check that the Princical has the correct permission.
-   * @param {*} principal The principal against which validate permissions
-   * @param {*} permissions The permissions to check against Principal permissions
-   * @return {boolean} true if the principal has correct permission. False otherwise.
+   * @param principal The principal against which validate permissions
+   * @param permissions The permissions to check against Principal permissions
+   * @return true if the principal has correct permission. False otherwise.
    */
-  static checkPermissions(principal, permissions) {
+  static checkPermissions(principal: Authorizer.Principal, permissions: string | Authorizer.PermissionList): boolean {
     if (principal.permissions.length !== 0) {
 
       const principalPermissions = Authorizer.compilePermissions(principal.permissions);
-      permissions = Authorizer.flattenPermissions(permissions);
+      const required = Authorizer.flattenPermissions(permissions);
       let found = false;
       let i = 0;
-      while (found === false && permissions.length !== 0 && i < permissions.length) {
-        found = new RegExp(principalPermissions).test(permissions[i]);
+      while (found === false && required.length !== 0 && i < required.length) {
+        found = new RegExp(principalPermissions).test(required[i]);
         i++;
       }
 
@@ -98,11 +96,11 @@ class Authorizer {
   }
   /**
    * Return the principal object.
-   * @param {request} req the request object.
-   * @param {request} res the request response object.
-   * @return {user} The principal object
+   * @param req the request object.
+   * @param res the request response object.
+   * @return The principal object
    */
-  static withPrincipal(req, res) {
+  static withPrincipal(req: Authorizer.Request, res: Authorizer.Response): Authorizer.Principal | Promise<Authorizer.Principal> {
     const principal = req.user || (req.session ? req.session.user || null : null);
     if (principal === null) {
       throw new Error(`No principal found.
@@ -118,21 +116,19 @@ class Authorizer {
   /**
    * Invoke when something went wrong during the authorization process.
    * Can be override to defined custom error handling.
-   * @param {*} err The error throwed.
-   * @param {*} res The request response object.
-   * @return {void}
+   * @param res The request response object.
    */
-  static onDenied(res) {
+  static onDenied(res: Authorizer.Response): void {
     res.status(403).send({error: 'You are not allowed to access this resources'});
   }
 
   /**
    * Compile a single permission as a regex source.
    * Only the *, ? and + wildcards are interpreted, any other special character is matched literally.
-   * @param {string} permission The permission to compile.
-   * @return {string} The regex source.
+   * @param permission The permission to compile.
+   * @return The regex source.
    */
-  static compilePermission(permission) {
+  static compilePermission(permission: string): string {
     return permission.replace(/[.\\^$|(){}[\]]/g, '\\$&')
       .replace(/\*/g, '[a-zA-Z0-9-_:*]*')
       .replace(/\?/g, '[a-zA-Z0-9-_:?]?')
@@ -141,10 +137,10 @@ class Authorizer {
 
   /**
    * Compile permissions string as regex.
-   * @param {array} permissions Principal permissions.
-   * @return {string} The regex source matching any of the permissions.
+   * @param permissions Principal permissions.
+   * @return The regex source matching any of the permissions.
    */
-  static compilePermissions(permissions) {
+  static compilePermissions(permissions: string | Authorizer.PermissionList): string {
     const compiled = Authorizer.flattenPermissions(permissions)
       .map(Authorizer.compilePermission)
       .join(')|(');
@@ -154,11 +150,11 @@ class Authorizer {
 
   /**
    * Merge string and array into a single array.
-   * @param {*} permissions A list of permission string or array of permission string
-   * @return {array} The flatten array that contains all the permission.
+   * @param permissions A list of permission string or array of permission string
+   * @return The flatten array that contains all the permission.
    */
-  static flattenPermissions(permissions) {
-    let flatPermissions = [];
+  static flattenPermissions(permissions: string | Authorizer.PermissionList): string[] {
+    let flatPermissions: string[] = [];
     if (!Array.isArray(permissions)) {
       flatPermissions.push(permissions);
     } else {
@@ -175,4 +171,31 @@ class Authorizer {
   }
 }
 
-module.exports = Authorizer;
+// Types only: this namespace does not generate any code.
+namespace Authorizer {
+  /** Permissions, optionally grouped in arrays. */
+  export type PermissionList = Array<string | string[]>;
+
+  /** The entity, usually a user, that holds permissions. */
+  export interface Principal {
+    permissions: string | string[];
+  }
+
+  /** The part of the Express request used by the authorizer. */
+  export interface Request {
+    headers: object;
+    user?: any;
+    session?: any;
+  }
+
+  /** The part of the Express response used by the authorizer. */
+  export interface Response {
+    status(code: number): {send(body: any): any};
+  }
+
+  export type Next = (err?: any) => void;
+
+  export type Middleware = (req: Request, res: Response, next: Next) => Promise<void>;
+}
+
+export = Authorizer;

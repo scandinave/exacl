@@ -1,13 +1,6 @@
-'use strict';
-
-const Authorizer = require('../index');
-const expect = require('chai').expect;
-const should = require('chai').should();
-const assert = require('assert');
-
-// Ignore mocha globals
-/* global describe */
-/* global it */
+import assert = require('assert');
+import {expect} from 'chai';
+import Authorizer = require('../src/index');
 
 const permission = 'private:video:view';
 const permissionsParent = 'private:users';
@@ -19,6 +12,9 @@ const principal = {
   id: '1',
   name: 'Principal',
   permissions
+};
+const response: Authorizer.Response = {
+  status: () => ({send() {}})
 };
 
 describe('Flatten array', () => {
@@ -60,10 +56,11 @@ describe('Permissions compilation', () => {
 describe('Principal check', () => {
   it('should return a principal object with permission when principal passed as request object', () => {
     const req = {
+      headers: {},
       user: principal
     };
     try {
-      Authorizer.withPrincipal(req);
+      Authorizer.withPrincipal(req, response);
       assert(true);
     } catch (err) {
       assert(false);
@@ -72,12 +69,13 @@ describe('Principal check', () => {
 
   it('should return a principal object with permission when principal passed as request session object', () => {
     const req = {
+      headers: {},
       session: {
         user: principal
       }
     };
     try {
-      Authorizer.withPrincipal(req);
+      Authorizer.withPrincipal(req, response);
       assert(true);
     } catch (err) {
       assert(false);
@@ -86,7 +84,7 @@ describe('Principal check', () => {
 
   it('should return failed when not principal is not present ether in request or session', () => {
     try {
-      Authorizer.withPrincipal(principal);
+      Authorizer.withPrincipal({headers: {}, ...principal}, response);
       assert(false);
     } catch (err) {
       assert(true);
@@ -95,7 +93,7 @@ describe('Principal check', () => {
 
   it('should failed when principal is undefined', () => {
     try {
-      Authorizer.withPrincipal({});
+      Authorizer.withPrincipal({headers: {}}, response);
       assert(false);
     } catch (err) {
       assert(true);
@@ -105,8 +103,9 @@ describe('Principal check', () => {
   it('should failed when principal permission is undefined', () => {
     try {
       Authorizer.withPrincipal({
+        headers: {},
         user: {}
-      });
+      }, response);
       assert(false);
     } catch (err) {
       assert(true);
@@ -153,20 +152,20 @@ describe('isPermitted middleware', () => {
 
   /**
    * Run the middleware and record the calls made to next and to the response.
-   * @param {object} req The request
-   * @param {string} required The required permission
-   * @return {object} The arguments of each next call, and the response status
+   * @param req The request properties
+   * @param required The required permission
+   * @return The arguments of each next call, and the response status
    */
-  async function run(req, required) {
-    const result = {nextCalls: [], status: null};
-    const res = {
+  async function run(req: Partial<Authorizer.Request>, required: string) {
+    const result: {nextCalls: any[][], status: number | null} = {nextCalls: [], status: null};
+    const res: Authorizer.Response = {
       status(code) {
         result.status = code;
 
         return {send() {}};
       }
     };
-    await Authorizer.isPermitted(required)(req, res, (...args) => result.nextCalls.push(args));
+    await Authorizer.isPermitted(required)({headers: {}, ...req}, res, (...args) => result.nextCalls.push(args));
 
     return result;
   }

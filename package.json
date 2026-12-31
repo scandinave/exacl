@@ -2,9 +2,15 @@
   "name": "exacl",
   "version": "0.5.3",
   "description": "ACL permissions middleware for expressJS",
-  "main": "index.js",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "test": "nyc --reporter=html --reporter=lcov mocha -R spec test"
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc",
+    "prepare": "npm run build",
+    "test": "node -e \"fs.rmSync('build',{recursive:true,force:true})\" && tsc -p tsconfig.test.json && nyc --reporter=html --reporter=lcov --reporter=text mocha -R spec build/test"
   },
   "keywords": [
     "ACL",
@@ -13,9 +19,14 @@
   "author": "LE BARO Romain",
   "license": "MIT",
   "devDependencies": {
+    "@types/chai": "^5.2.3",
+    "@types/express": "^5.0.6",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^26.6.12",
     "chai": "^6.3.0",
     "mocha": "^12.0.3",
-    "nyc": "^18.0.0"
+    "nyc": "^18.0.0",
+    "typescript": "^7.1.2"
   },
   "repository": {
     "type": "git",
@@ -24,5 +35,11 @@
   "overrides": {
     "glob": "^15.0.20",
     "minimatch": "^11.0.31"
+  },
+  "nyc": {
+    "include": [
+      "build/src/**"
+    ],
+    "excludeAfterRemap": false
   }
 }
