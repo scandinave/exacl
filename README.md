@@ -14,7 +14,7 @@ const express = require('express')
 const app = express()
 const authorization = require("./my_custom_authorization.js");
 
-app.get('/restricted', authorization.authorizer.isPermitted("restricted:view"), (req, res) => {
+app.get('/restricted', authorization.isPermitted("restricted:view"), (req, res) => {
   // Restricted content
   ...
 })
@@ -34,13 +34,14 @@ To practically assign sets of permissions to principals, __exacl__ supports a wi
 A collection of permissions assigned to a principal are compiled by the system into a regular expression.
 
 * Permission statements are composed of from parts delimited by colons ```:```.
-* Wildcard ```?``` and ```*``` can be used to match one or more characters within an expression part.
+* Wildcards match letters, digits, ```-```, ```_``` and ```:```, so they can span several parts: ```*``` matches zero or more characters, ```+``` one or more, and ```?``` zero or one.
+* Any other special character, such as ```.```, is matched literally.
 * Examples:
 
 | Expression | Description |
 | ---------- | ----------- |
 | ```'system:*'``` | **String** - has all permissions for system. Works for a single permission statement only |
-| ```[ 'system:*', 'activity:create', 'admin:users:roles:get:* ]``` | **Array** - has all permissions for system and create permissions for activity and can retrieve all roles of all users|
+| ```[ 'system:*', 'activity:create', 'admin:users:roles:get:*' ]``` | **Array** - has all permissions for system and create permissions for activity and can retrieve all roles of all users|
 
 ### Initialization
 
@@ -52,42 +53,33 @@ module.exports = authorizer;
 ```
 
 ### Options
-Setting options at initialization sets the default for that authorizer. The following options are available:
+The authorizer can be customized by overriding the following functions. They are shared by the whole application:
 
 - _withPrincipal_ - A Principal, usually a user, is expected to be represented by an object with a permissions property referring to either a single permission or an array of permissions. Defaults to req.user or req.session.user.
-- _onDenied_ - Callback function for when permission is denied. Defaults to setting the res.status to 403.
+- _onDenied_ - Callback function for when permission is denied. Defaults to sending a 403 response.
 
 #### Setting the default principal
-withPrincipal can be specified using an array, a function or an asynchronous function.
+withPrincipal must be a function, synchronous or asynchronous, that returns the principal.
 ```js
-// Use any object that has a "permissions" parameter (array)
-var user = {
-  username    : 'thisismyusername'
-  permissions : [ 'account:view', 'payment:view' ]
-}
-authorizer.options.withPrincipal = user
-// OR use a function that returns a valid subject
-authorizer.options.withPrincipal = (req, res) => {
-  var user = {
-    username    : 'thisismyusername'
+// Use a function that returns an object with a "permissions" property
+authorizer.withPrincipal = (req, res) => {
+  return {
+    username    : 'thisismyusername',
     permissions : [ 'account:view', 'payment:view' ]
   }
-  return user
 }
-// OR use an asynchronous function that return a promise.
-authorizer.options.withPrincipal = async (req, res) => {
-  var user = await {
-    username    : 'thisismyusername'
-    permissions : [ 'account:view', 'payment:view' ]
-  }
-  return user
+// OR use an asynchronous function
+authorizer.withPrincipal = async (req, res) => {
+  return await findUser(req)
 }
 ```
+If withPrincipal throws or rejects, the ```isPermitted``` middleware passes the error to ```next(err)```.
+
 #### Setting the default onDenied callback
-onDenied must be an express/connect compatible middleware function
+onDenied receives the response object. It must end the request, as the next middleware is not called.
 ```js
-authorizer.options.onDenied = (err, res) => {
-  res.status(403).send({error: err});
+authorizer.onDenied = (res) => {
+  res.status(403).send({error: 'Access denied'});
 }
 ```
 
@@ -97,7 +89,7 @@ __exacl__ uses a fluent API to generate express middleware for enforcing permiss
 ```js
 const authorization = require("./authorization.js"); // Where the authorizer was configured previously.
 
-app.get('/restricted', authorization.authorizer.isPermitted("restricted:view"), (req, res) => {
+app.get('/restricted', authorization.isPermitted("restricted:view"), (req, res) => {
   // Restricted content
   ...
 })
