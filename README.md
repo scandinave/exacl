@@ -83,6 +83,18 @@ authorizer.onDenied = (res) => {
 }
 ```
 
+### TypeScript
+
+Type definitions are included, and compatible with the Express ones.
+```ts
+import type { Request } from 'express';
+import Authorizer from 'exacl'; // Requires esModuleInterop. Otherwise: import Authorizer = require('exacl');
+
+Authorizer.withPrincipal = async (req: Request): Promise<Authorizer.Principal> => {
+  return await findUser(req);
+};
+```
+
 ### Express Middleware
 
 __exacl__ uses a fluent API to generate express middleware for enforcing permissions.
